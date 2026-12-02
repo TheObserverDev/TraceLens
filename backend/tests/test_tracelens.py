@@ -1404,6 +1404,21 @@ def test_agent_qol_tail_tokens_around_line_search_all_and_handoff(tmp_path: Path
     assert all_res["total_hits"] == 2
     assert {h["title"] for h in all_res["hits"]} == {"Session A", "Session B"}
 
+    # 4b. Verify MCP tracelens_search_all_sessions handler doesn't crash on discover_local_sessions() list shape
+    rpc_all = handle_rpc_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1025,
+            "method": "tools/call",
+            "params": {
+                "name": "tracelens_search_all_sessions",
+                "arguments": {"query": "__unlikely_sentinel_xyz_987__", "limit_sessions": 2},
+            },
+        }
+    )
+    assert rpc_all is not None and rpc_all["result"]["isError"] is False
+    assert "sessions_scanned" in json.loads(rpc_all["result"]["content"][0]["text"])
+
     # 5. Deterministic Handoff Packet via MCP & HTTP API
     hf_resp = handle_rpc_request(
         {

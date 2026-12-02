@@ -10,13 +10,16 @@ No cloud, no telemetry, no API keys, no Electron bloat (~20 MB native WebView wi
 
 ## Real-World Benchmark
 
-Measured live on a real compacted agent session (`transcript_full.jsonl`):
+Measured cold end-to-end via TraceLens MCP on a live compacted agent session (`transcript_full.jsonl`: **`3.14 MB` / `1,476` lines / `~803,892` est. tokens**):
 
-| Metric | Raw `transcript_full.jsonl` | TraceLens MCP (`kinds="user,assistant", tail=40`) | Reduction |
-|---|---:|---:|---:|
-| Payload size | `3,059.08 KB` | `28.14 KB` | **108.7× smaller (99.1% cut)** |
-| Estimated tokens | `~783,124 tok` | `~7,205 tok` | **~776K tokens saved** |
-| Latency | — | **`28.93 ms`** | Zero LLM summarization |
+| MCP Operation | Cold Latency | Output Size | Est. Tokens | Reduction vs Raw |
+|---|---:|---:|---:|---:|
+| `search_transcript` (`tail=40`) | **`40.5 ms`** | `32.8 KB` | `~8,353` | **95.9× (99.0% cut)** |
+| `search_transcript` (`tail_tokens=8000` → 42 turns) | **`44.2 ms`** | `33.1 KB` | `~7,707` | **95.0×** |
+| `search_transcript` (`around_line` ± 5 → 11 turns) | **`34.9 ms`** | `9.7 KB` | `~2,468` | **324.4×** |
+| `get_stats` (`tail_usage=15` per-turn `delta_in`) | **`61.6 ms`** | `4.9 KB` | `~1,246` | **644.3×** |
+| `export_handoff` (`max_tokens=8000` → 37 turns + 25 files) | **`47.3 ms`** | `32.8 KB` | `~7,804` | **95.9×** |
+| `search_all_sessions` (20 local sessions → 7 matched, 35 hits) | **`657.7 ms`** *(engine)* | — | — | 7 harnesses scanned |
 
 Instead of burning context (or relying on lossy compaction summaries) after a long session, an agent calls one MCP tool and recovers its exact verbatim dialogue with tool noise, vendor thinking wrappers, and system boilerplate stripped out deterministically.
 

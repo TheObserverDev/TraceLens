@@ -1267,10 +1267,11 @@ def api_search_all_sessions(req: SearchAllRequest) -> dict[str, Any]:
 
     lim_sess = min(100, max(1, int(req.limit_sessions)))
     disc = discover_local_sessions(limit=lim_sess, vendor=req.vendor)
+    sess_list = disc if isinstance(disc, list) else disc.get("sessions", [])
     try:
         return search_all_sessions(
             req.query,
-            sessions=disc.get("sessions", []),
+            sessions=sess_list,
             resolve_path=_resolve_uri,
             vendor=req.vendor,
             kinds=req.kinds,

@@ -4,6 +4,7 @@ backend/**/__pycache__/
 backend/.pytest_cache/
 backend/build/
 backend/dist/
+backend/dist_*/
 backend/*.spec
 frontend/node_modules/
 frontend/dist/

@@ -31,7 +31,7 @@ def _resolve_session_path(raw_path: Any) -> str | Path:
         return _materialize_hermes_session(prof, hsid)
     return raw_path
 
-SERVER_INFO = {"name": "tracelens-mcp", "version": "1.0.0"}
+SERVER_INFO = {"name": "tracelens-mcp", "version": "1.0.1"}
 PROTOCOL_VERSION = "2024-11-05"
 
 TOOLS: list[dict[str, Any]] = [
@@ -410,9 +410,10 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> Any:
         vendor = str(args.get("vendor") or "")
         lim_sess = min(100, max(1, int(args.get("limit_sessions", 20))))
         disc = discover_local_sessions(limit=lim_sess, vendor=vendor)
+        sess_list = disc if isinstance(disc, list) else disc.get("sessions", [])
         return search_all_sessions(
             q_str,
-            sessions=disc.get("sessions", []),
+            sessions=sess_list,
             resolve_path=_resolve_session_path,
             vendor=vendor,
             kinds=str(args.get("kinds", "user,assistant,error")),
