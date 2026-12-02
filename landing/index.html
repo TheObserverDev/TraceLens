@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TraceLens — Offline AI Agent-Trace Workbench &amp; 12-Tool MCP Server</title>
+  <meta name="description" content="Deterministic pruning beats lossy LLM compaction. Inspect 500MB+ AI coding agent transcripts in milliseconds, splice or delete turns across 7 harnesses, and connect 12 offline MCP tools. Free &amp; Open Source (MIT)." />
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --purple: #d2a8ff;
+      --yellow: #d29922;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 36px 20px 80px; }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 56px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .pill {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--accent);
+      font-size: 12px; font-weight: 600;
+    }
+    h1 { font-size: clamp(32px, 5vw, 50px); line-height: 1.12; margin: 16px 0 18px; letter-spacing: -0.02em; }
+    .sub { font-size: 18px; color: var(--muted); max-width: 720px; margin: 0 0 28px; }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 48px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px;
+      border-radius: 8px; font-weight: 600; font-size: 15px; text-decoration: none;
+      border: 1px solid var(--border); color: var(--text); background: var(--surface);
+    }
+    .btn-primary { background: var(--accent); color: #0d1117; border-color: var(--accent); }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 28px 0 48px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 16px; color: var(--text); }
+    .card p { margin: 0; font-size: 14px; color: var(--muted); }
+    table {
+      width: 100%; border-collapse: collapse; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: 20px 0 48px;
+      font-size: 14px;
+    }
+    th, td { padding: 11px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--surface-2); color: var(--muted); font-weight: 600; }
+    .ok { color: var(--green); font-weight: 600; }
+    .warn { color: var(--yellow); font-weight: 600; }
+    pre {
+      background: #0a0d12; border: 1px solid var(--border); border-radius: 8px;
+      padding: 14px 16px; overflow-x: auto; font-size: 13px; color: #c9d1d9;
+    }
+    .price-box {
+      background: linear-gradient(135deg, rgba(88,166,255,0.09), rgba(63,185,80,0.07));
+      border: 1px solid var(--accent); border-radius: 12px; padding: 28px;
+      display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;
+    }
+    footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="64" height="64" rx="14" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+          <circle cx="28" cy="28" r="15" stroke="#58a6ff" stroke-width="4.5"/>
+          <rect x="20" y="21" width="14" height="3" rx="1.5" fill="#3fb950"/>
+          <rect x="20" y="26.5" width="16" height="3" rx="1.5" fill="#58a6ff"/>
+          <rect x="20" y="32" width="11" height="3" rx="1.5" fill="#d2a8ff"/>
+          <line x1="39" y1="39" x2="51" y2="51" stroke="#58a6ff" stroke-width="5.5" stroke-linecap="round"/>
+        </svg>
+        TraceLens
+      </div>
+      <span class="pill">v1.0 · Free &amp; Open Source (MIT)</span>
+    </header>
+
+    <span class="pill">Windows · Linux · macOS · Native GUI + Tray · 12-Tool MCP Server</span>
+    <h1>Deterministic pruning beats lossy LLM compaction.</h1>
+    <p class="sub">
+      Cut a <strong>3.06 MB / ~783K-token</strong> transcript down to <strong>28 KB / ~7.2K clean tokens in 28.9 ms</strong> (108.7× reduction) with zero LLM summarization.
+      Inspect, diff, splice, inject, delete, and hand off sessions across <strong>OpenCode</strong>, <strong>Hermes</strong>, <strong>Pi</strong>, <strong>Kimi Code</strong>,
+      <strong>Claude Code</strong>, <strong>Codex</strong>, and <strong>Antigravity</strong> — 100% offline.
+    </p>
+
+    <div class="cta-row">
+      <a class="btn btn-primary" href="https://github.com/TheObserverDev/TraceLens/releases">Download v1.0.0 on GitHub</a>
+      <a class="btn" href="https://github.com/TheObserverDev/TraceLens">View Source (MIT)</a>
+      <a class="btn" href="#matrix">See Harness Matrix</a>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Instant 500MB+ Byte-Offset Streaming</h3>
+        <p>Indexes multi-hundred-megabyte logs in ~0.2s using O(1) seek offsets and in-memory kind caching (1.5ms cached toggle on a 194MB Codex trace).</p>
+      </div>
+      <div class="card">
+        <h3>Live SQLite + JSONL Turn Surgery</h3>
+        <p>Inject, drag-splice across harnesses, or delete bad turns with automatic <code>.bak</code> / SQLite online <code>.backup()</code> snapshots and one-click Undo.</p>
+      </div>
+      <div class="card">
+        <h3>Session Repair &amp; Bloat Pruning</h3>
+        <p>Strip dead image/media blobs and base64 payloads, drop truncated crash lines, and prune oversized tool outputs before resuming a stuck session.</p>
+      </div>
+      <div class="card">
+        <h3>12-Tool Local MCP Server Built In</h3>
+        <p>Run <code>TraceLens --mcp</code> so your agents can recover post-compaction context (<code>tail</code> / <code>tail_tokens</code>), search across all sessions, inspect per-turn <code>delta_in</code> token spikes, splice/delete turns, and generate deterministic handoff packets.</p>
+      </div>
+      <div class="card">
+        <h3>Unified Artifacts Browser + Live HTML</h3>
+        <p>Browse plans, memory docs, generated images, and live interactive HTML design docs across vendors — plus pin your own custom project folders.</p>
+      </div>
+      <div class="card">
+        <h3>Zero Telemetry · 5 Languages</h3>
+        <p>Runs 100% on <code>127.0.0.1</code> with zero cloud accounts, zero license servers, deterministic secret/PII redaction, and EN / 中文 / 日本語 / ES / DE UI.</p>
+      </div>
+    </div>
+
+    <h2 id="matrix">Honest Harness Compatibility Matrix</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Agent Harness</th>
+          <th>Storage</th>
+          <th>Discover / View / Search / Diff / Export</th>
+          <th>Live Write-Back &amp; Delete</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>OpenCode</strong></td>
+          <td><code>opencode.db</code> (SQLite WAL)</td>
+          <td class="ok">Full + Live Tail</td>
+          <td class="ok">Confirmed live (UI + model context + Undo)</td>
+        </tr>
+        <tr>
+          <td><strong>Hermes Agent</strong></td>
+          <td><code>state.db</code> (SQLite WAL + profiles)</td>
+          <td class="ok">Full + Live Tail</td>
+          <td class="ok">Confirmed live (UI + model context + Undo)</td>
+        </tr>
+        <tr>
+          <td><strong>Pi Coding Agent</strong></td>
+          <td>v3 JSONL tree (<code>id</code>/<code>parentId</code>)</td>
+          <td class="ok">Full + Live Tail</td>
+          <td class="ok">Confirmed live (TUI + model context + tree re-link)</td>
+        </tr>
+        <tr>
+          <td><strong>Kimi Code</strong></td>
+          <td><code>wire.jsonl</code></td>
+          <td class="ok">Full + Live Tail + Repair</td>
+          <td class="ok">Confirmed context memory (UI may not re-render)</td>
+        </tr>
+        <tr>
+          <td><strong>Claude Code</strong></td>
+          <td>JSONL tree (<code>uuid</code>/<code>parentUuid</code>)</td>
+          <td class="ok">Full + Live Tail + Repair</td>
+          <td>Native tree-chained write + <code>.bak</code> Undo</td>
+        </tr>
+        <tr>
+          <td><strong>OpenAI Codex</strong></td>
+          <td><code>rollout-*.jsonl</code></td>
+          <td class="ok">Full + Live Tail + Repair</td>
+          <td>Native schema write + <code>.bak</code> Undo</td>
+        </tr>
+        <tr>
+          <td><strong>Antigravity</strong></td>
+          <td><code>transcript.jsonl</code></td>
+          <td class="ok">Full + Artifacts + Splice-Source</td>
+          <td class="warn">Exported log mirror only (archive edits)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>One-Line MCP Config</h2>
+    <pre>{
+  "mcpServers": {
+    "tracelens": {
+      "command": "C:\\path\\to\\TraceLens.exe",
+      "args": ["--mcp"]
+    }
+  }
+}</pre>
+
+    <div class="price-box" id="download">
+      <div>
+        <h2 style="margin:0 0 6px;">TraceLens v1.0.0 — 100% Free &amp; Open Source (MIT)</h2>
+        <p style="margin:0;color:var(--muted);">
+          Full native desktop GUI + system tray, surgical SQLite &amp; JSONL write-back/splice/delete with automatic <code>.bak</code> Undo, and all 12 offline MCP tools. Windows <code>.exe</code>, Linux x64 binary, and macOS/Linux portable archive included.
+        </p>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/TheObserverDev/TraceLens/releases">Download on GitHub</a>
+    </div>
+
+    <footer>
+      Built by <strong>The Observer</strong> for developers who keep their agent logs on their own machine. 100% local · MIT License · Zero cloud dependencies.
+    </footer>
+  </div>
+</body>
+</html>

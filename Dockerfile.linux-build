@@ -1,0 +1,24 @@
+FROM python:3.13-slim
+
+WORKDIR /build
+RUN apt-get update && apt-get install -y --no-install-recommends binutils && rm -rf /var/lib/apt/lists/*
+
+COPY backend/requirements.txt /build/requirements.txt
+RUN pip install --no-cache-dir -r /build/requirements.txt pyinstaller
+
+COPY backend /build/backend
+COPY frontend/dist /build/frontend/dist
+COPY build_scripts/tracelens_512.png /build/assets/tracelens_512.png
+COPY build_scripts/tracelens.ico /build/assets/tracelens.ico
+
+WORKDIR /build/backend
+RUN pyinstaller --onefile --name tracelens \
+      --add-data "/build/frontend/dist:frontend/dist" \
+      --add-data "/build/assets/tracelens_512.png:assets" \
+      --add-data "/build/assets/tracelens.ico:assets" \
+      --hidden-import uvicorn.logging \
+      --hidden-import uvicorn.loops.auto \
+      --hidden-import uvicorn.protocols.http.auto \
+      --hidden-import uvicorn.protocols.websockets.auto \
+      --hidden-import uvicorn.lifespan.on \
+      launcher.py

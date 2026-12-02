@@ -1,0 +1,89 @@
+name: Build Cross-Platform Release Binaries
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+            sep: ";"
+            ext: ".exe"
+          - os: ubuntu-latest
+            target: linux-x64
+            sep: ":"
+            ext: ""
+          - os: macos-14
+            target: macos-arm64
+            sep: ":"
+            ext: ""
+          - os: macos-13
+            target: macos-x64
+            sep: ":"
+            ext: ""
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install backend deps & PyInstaller
+        working-directory: backend
+        run: |
+          pip install -r requirements.txt pyinstaller
+
+      - name: Generate icon assets
+        run: python build_scripts/make_icon.py
+
+      - name: Build standalone binary
+        working-directory: backend
+        shell: bash
+        run: |
+          EXTRA_FLAGS=""
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            EXTRA_FLAGS="--noconsole --icon ../build_scripts/tracelens.ico"
+          fi
+          pyinstaller \
+            --onefile \
+            --name TraceLens \
+            $EXTRA_FLAGS \
+            --add-data "../frontend/dist${{ matrix.sep }}frontend/dist" \
+            --add-data "../build_scripts/tracelens_512.png${{ matrix.sep }}assets" \
+            --add-data "../build_scripts/tracelens.ico${{ matrix.sep }}assets" \
+            --hidden-import uvicorn.logging \
+            --hidden-import uvicorn.loops.auto \
+            --hidden-import uvicorn.protocols.http.auto \
+            --hidden-import uvicorn.protocols.websockets.auto \
+            --hidden-import uvicorn.lifespan.on \
+            launcher.py
+
+      - name: Smoke test MCP mode
+        working-directory: backend/dist
+        shell: bash
+        run: |
+          echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | ./TraceLens${{ matrix.ext }} --mcp
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TraceLens-${{ matrix.target }}
+          path: backend/dist/TraceLens${{ matrix.ext }}
