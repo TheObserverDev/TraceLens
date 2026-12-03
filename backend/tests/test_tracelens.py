@@ -1448,3 +1448,82 @@ def test_agent_qol_tail_tokens_around_line_search_all_and_handoff(tmp_path: Path
         assert "# Session Handoff Packet" in body["markdown"]
     finally:
         client.delete(f"/api/files/{fid}")
+
+
+def test_asymmetric_before_after_turn_context(tmp_path: Path) -> None:
+    from app.mcp_server import handle_rpc_request
+
+    # Build 20 clean user/assistant turns interleaved with noisy tool_result lines
+    # Clean turns live on odd 1-based lines (1, 3, 5, ..., 39); tool noise on even lines (2, 4, ..., 40)
+    raw_lines: list[str] = []
+    for turn_idx in range(20):
+        role = "user" if turn_idx % 2 == 0 else "assistant"
+        text = f"Clean turn {turn_idx}"
+        if turn_idx == 0:
+            text = "EDGE_START turn 0"
+        elif turn_idx == 6:
+            text = "ANCHOR_HIT first hit at turn 6"
+        elif turn_idx == 8:
+            text = "ANCHOR_HIT second nearby hit at turn 8"
+        elif turn_idx == 19:
+            text = "EDGE_END turn 19"
+        raw_lines.append(json.dumps({"role": role, "content": text}))
+        raw_lines.append(json.dumps({"type": "tool_result", "content": f"TOOL_NOISE_{turn_idx}"}))
+    p = _write_jsonl(tmp_path / "asym.jsonl", raw_lines)
+
+    def _call(args: dict) -> dict:
+        resp = handle_rpc_request(
+            {
+                "jsonrpc": "2.0",
+                "id": 500,
+                "method": "tools/call",
+                "params": {"name": "tracelens_search_transcript", "arguments": {"path": str(p), **args}},
+            }
+        )
+        assert resp is not None and resp["result"]["isError"] is False
+        return json.loads(resp["result"]["content"][0]["text"])
+
+    # 1. search + before=0, after=5 returns hit (is_match=True) + next 5 kinds-filtered turns (no tool noise!)
+    r1 = _call({"search": "first hit", "kinds": "user,assistant", "before": 0, "after": 5})
+    assert r1["mode"] == "search_context"
+    assert len(r1["rows"]) == 6
+    assert [r["line_no"] for r in r1["rows"]] == [13, 15, 17, 19, 21, 23]
+    assert [r["is_match"] for r in r1["rows"]] == [True, False, False, False, False, False]
+
+    # 2. search + before=5, after=0 returns previous 5 filtered turns + hit
+    r2 = _call({"search": "first hit", "kinds": "user,assistant", "before": 5, "after": 0})
+    assert len(r2["rows"]) == 6
+    assert [r["line_no"] for r in r2["rows"]] == [3, 5, 7, 9, 11, 13]
+    assert [r["is_match"] for r in r2["rows"]] == [False, False, False, False, False, True]
+
+    # 3. Two nearby hits (turn 6 -> line 13, turn 8 -> line 17) with overlapping windows merge with zero duplicates
+    r3 = _call({"search": "ANCHOR_HIT", "kinds": "user,assistant", "before": 1, "after": 2})
+    line_nos = [r["line_no"] for r in r3["rows"]]
+    assert line_nos == sorted(set(line_nos))  # strictly chronological, zero duplicates
+    assert line_nos == [11, 13, 15, 17, 19, 21]
+    matches = [r["line_no"] for r in r3["rows"] if r["is_match"]]
+    assert matches == [13, 17]
+
+    # 4. Boundary clamping at index 0 and len - 1 (no out-of-bounds errors)
+    r_start = _call({"search": "EDGE_START", "kinds": "user,assistant", "before": 10, "after": 2})
+    assert [r["line_no"] for r in r_start["rows"]] == [1, 3, 5]
+    assert r_start["rows"][0]["is_match"] is True
+
+    r_end = _call({"search": "EDGE_END", "kinds": "user,assistant", "before": 2, "after": 10})
+    assert [r["line_no"] for r in r_end["rows"]] == [35, 37, 39]
+    assert r_end["rows"][-1]["is_match"] is True
+
+    # 5. around_line + before=2, after=5 returns asymmetric context; around_line + window=2 stays symmetric
+    r_asym = _call({"kinds": "user,assistant", "around_line": 13, "before": 2, "after": 5})
+    assert r_asym["mode"] == "around_line"
+    assert [r["line_no"] for r in r_asym["rows"]] == [9, 11, 13, 15, 17, 19, 21, 23]
+
+    r_sym = _call({"kinds": "user,assistant", "around_line": 13, "window": 2})
+    assert r_sym["mode"] == "around_line"
+    assert [r["line_no"] for r in r_sym["rows"]] == [9, 11, 13, 15, 17]
+
+    # 6. Plain search (no before/after/window) preserves exact existing behavior (no is_match key, only hits)
+    r_plain = _call({"search": "ANCHOR_HIT", "kinds": "user,assistant"})
+    assert r_plain["mode"] == "page"
+    assert [r["line_no"] for r in r_plain["rows"]] == [13, 17]
+    assert "is_match" not in r_plain["rows"][0]

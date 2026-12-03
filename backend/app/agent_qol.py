@@ -41,6 +41,99 @@ def _compact_row(row: dict[str, Any], max_chars: int) -> dict[str, Any]:
     }
 
 
+def resolve_asymmetric_bounds(
+    before: int | None,
+    after: int | None,
+    window: int,
+    window_explicit: bool,
+) -> tuple[int, int]:
+    """Resolve (before, after) bounds with 100% backward-compatible window semantics."""
+    w = min(50, max(0, int(window)))
+    if before is None and after is None:
+        return w, w
+    fallback = w if window_explicit else 0
+    b = min(50, max(0, int(before))) if before is not None else fallback
+    a = min(50, max(0, int(after))) if after is not None else fallback
+    return b, a
+
+
+def expand_context_around_hits(
+    idx: JsonlIndex,
+    kind_indices: list[int],
+    hit_indices: list[int],
+    *,
+    before: int = 0,
+    after: int = 0,
+    max_chars: int = 2000,
+    max_rows: int = 200,
+    tail_tokens: int | None = None,
+) -> tuple[list[dict[str, Any]], int, bool]:
+    """Expand search hits by [before, after] over kinds-filtered indices, merging overlaps cleanly."""
+    max_c = min(10000, max(100, int(max_chars)))
+    if not hit_indices or not kind_indices:
+        return [], 0, False
+
+    b = min(50, max(0, int(before)))
+    a = min(50, max(0, int(after)))
+    n_pool = len(kind_indices)
+
+    ranges: list[tuple[int, int]] = []
+    for h in hit_indices:
+        pos = bisect.bisect_left(kind_indices, h)
+        if pos >= n_pool or kind_indices[pos] != h:
+            continue
+        lo = max(0, pos - b)
+        hi = min(n_pool - 1, pos + a)
+        ranges.append((lo, hi))
+
+    if not ranges:
+        return [], 0, False
+
+    ranges.sort()
+    merged: list[list[int]] = [[ranges[0][0], ranges[0][1]]]
+    for lo, hi in ranges[1:]:
+        if lo <= merged[-1][1] + 1:
+            if hi > merged[-1][1]:
+                merged[-1][1] = hi
+        else:
+            merged.append([lo, hi])
+
+    expanded_indices: list[int] = []
+    for lo, hi in merged:
+        expanded_indices.extend(kind_indices[lo : hi + 1])
+
+    truncated = False
+    cap = max(1, int(max_rows))
+    if len(expanded_indices) > cap:
+        expanded_indices = expanded_indices[:cap]
+        truncated = True
+
+    hit_set = set(hit_indices)
+    rows = idx.get_rows_by_indices(expanded_indices)
+    compact: list[dict[str, Any]] = []
+    for r in rows:
+        c = _compact_row(r, max_c)
+        c["is_match"] = (r["line_no"] - 1) in hit_set
+        compact.append(c)
+
+    if tail_tokens is not None and int(tail_tokens) > 0:
+        budget = min(128000, max(200, int(tail_tokens)))
+        picked_rev: list[dict[str, Any]] = []
+        used = 0
+        for c in reversed(compact):
+            cost = estimate_tokens(c["text"]) + 12
+            if picked_rev and (used + cost) > budget:
+                truncated = True
+                break
+            picked_rev.append(c)
+            used += cost
+        picked_rev.reverse()
+        return picked_rev, used, truncated
+
+    est_tok = sum(estimate_tokens(c["text"]) + 12 for c in compact)
+    return compact, est_tok, truncated
+
+
 def select_rows_window(
     idx: JsonlIndex,
     matched: list[int],
@@ -51,6 +144,9 @@ def select_rows_window(
     tail_tokens: int | None = None,
     around_line: int | None = None,
     window: int = 5,
+    before: int | None = None,
+    after: int | None = None,
+    window_explicit: bool = False,
     max_chars: int = 2000,
 ) -> tuple[list[dict[str, Any]], int, str]:
     """Select compact rows using around_line, tail_tokens, tail, or offset/limit."""
@@ -58,7 +154,7 @@ def select_rows_window(
     if not matched:
         return [], 0, "empty"
 
-    # Mode 1: around_line + window (1-based line_no)
+    # Mode 1: around_line + symmetric window or asymmetric before/after (1-based line_no)
     if around_line is not None and int(around_line) >= 1:
         target_zero = int(around_line) - 1
         pos = bisect.bisect_left(matched, target_zero)
@@ -66,9 +162,9 @@ def select_rows_window(
             pos = len(matched) - 1
         elif pos > 0 and abs(matched[pos - 1] - target_zero) < abs(matched[pos] - target_zero):
             pos = pos - 1
-        w = min(50, max(0, int(window)))
-        lo = max(0, pos - w)
-        hi = min(len(matched), pos + w + 1)
+        b, a = resolve_asymmetric_bounds(before, after, window, window_explicit)
+        lo = max(0, pos - b)
+        hi = min(len(matched), pos + a + 1)
         rows = idx.get_rows_by_indices(matched[lo:hi])
         compact = [_compact_row(r, max_c) for r in rows]
         est_tok = sum(estimate_tokens(c["text"]) + 12 for c in compact)

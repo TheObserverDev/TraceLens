@@ -5,7 +5,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .agent_qol import export_handoff_packet, search_all_sessions, select_rows_window
+from .agent_qol import (
+    expand_context_around_hits,
+    export_handoff_packet,
+    resolve_asymmetric_bounds,
+    search_all_sessions,
+    select_rows_window,
+)
 from .diff_engine import diff_jsonl
 from .filter_engine import FilterQuery, run_filter
 from .hermes_db import resolve_hermes_uri
@@ -31,7 +37,7 @@ def _resolve_session_path(raw_path: Any) -> str | Path:
         return _materialize_hermes_session(prof, hsid)
     return raw_path
 
-SERVER_INFO = {"name": "tracelens-mcp", "version": "1.0.1"}
+SERVER_INFO = {"name": "tracelens-mcp", "version": "1.1.0"}
 PROTOCOL_VERSION = "2024-11-05"
 
 TOOLS: list[dict[str, Any]] = [
@@ -60,8 +66,10 @@ TOOLS: list[dict[str, Any]] = [
                 "limit": {"type": "integer", "default": 25},
                 "tail": {"type": "integer", "description": "Optional: return the last N matching turns in chronological order (1-100), ignoring offset/limit. Ideal for one-shot post-compaction recovery."},
                 "tail_tokens": {"type": "integer", "description": "Optional: token-budgeted tail (200-128000). Walks backwards from the latest matching turn and packs as many clean turns as fit inside the budget."},
-                "around_line": {"type": "integer", "description": "Optional: 1-based line_no to center on; returns the surrounding matching turns within +-window."},
-                "window": {"type": "integer", "default": 5, "description": "Optional: number of matching turns before and after around_line (0-50, default 5)."},
+                "around_line": {"type": "integer", "description": "Optional: 1-based line_no to center on; returns the surrounding matching turns within +-window (or asymmetric before/after)."},
+                "window": {"type": "integer", "default": 5, "description": "Optional: symmetric number of kinds-filtered turns before and after around_line or search hits (0-50, default 5 for around_line)."},
+                "before": {"type": "integer", "description": "Optional: number of kinds-filtered turns to include immediately before each search hit or around_line (0-50, grep -B semantics)."},
+                "after": {"type": "integer", "description": "Optional: number of kinds-filtered turns to include immediately after each search hit or around_line (0-50, grep -A semantics)."},
                 "max_chars": {"type": "integer", "default": 2000, "description": "Optional: max characters per turn text (100-10000, default 2000). Lower values keep large tail pulls inline."},
             },
             "required": ["path"],
@@ -234,12 +242,58 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> Any:
 
     if name == "tracelens_search_transcript":
         idx = JsonlIndex(_resolve_session_path(args.get("path")))
+        search_str = str(args.get("search") or args.get("query") or "")
+        kinds_str = str(args.get("kinds", "user,assistant,error"))
         q = FilterQuery(
-            search=str(args.get("search") or args.get("query") or ""),
+            search=search_str,
             regex=bool(args.get("regex", False)),
-            kinds=str(args.get("kinds", "user,assistant,error")),
+            kinds=kinds_str,
         )
         matched, ms = run_filter(idx, q)
+        raw_before = args.get("before")
+        raw_after = args.get("after")
+        window_explicit = args.get("window") is not None
+        win_val = int(args.get("window", 5))
+        around_val = args.get("around_line")
+        max_c = int(args.get("max_chars", 2000))
+
+        # One-shot search + asymmetric/symmetric context over kinds-filtered turns (grep -B/-A)
+        if search_str and not (around_val is not None and int(around_val) >= 1) and (
+            raw_before is not None or raw_after is not None or window_explicit
+        ):
+            b, a = resolve_asymmetric_bounds(raw_before, raw_after, win_val, window_explicit)
+            if b > 0 or a > 0:
+                raw_tail = args.get("tail")
+                if raw_tail is not None and int(raw_tail) > 0:
+                    t_n = min(100, max(1, int(raw_tail)))
+                    selected_hits = matched[-t_n:]
+                else:
+                    off = max(0, int(args.get("offset", 0)))
+                    lim = min(100, max(1, int(args.get("limit", 25))))
+                    selected_hits = matched[off : off + lim]
+                kind_indices, _ms_k = run_filter(idx, FilterQuery(kinds=kinds_str))
+                compact, est_tokens, truncated = expand_context_around_hits(
+                    idx,
+                    kind_indices,
+                    selected_hits,
+                    before=b,
+                    after=a,
+                    max_chars=max_c,
+                    tail_tokens=args.get("tail_tokens"),
+                )
+                out: dict[str, Any] = {
+                    "format": idx.summary.detected_format,
+                    "total_lines": idx.summary.line_count,
+                    "matched_lines": len(matched),
+                    "mode": "search_context",
+                    "est_tokens": est_tokens,
+                    "filter_ms": ms,
+                    "rows": compact,
+                }
+                if truncated:
+                    out["truncated"] = True
+                return out
+
         compact, est_tokens, mode = select_rows_window(
             idx,
             matched,
@@ -247,9 +301,12 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> Any:
             limit=int(args.get("limit", 25)),
             tail=args.get("tail"),
             tail_tokens=args.get("tail_tokens"),
-            around_line=args.get("around_line"),
-            window=int(args.get("window", 5)),
-            max_chars=int(args.get("max_chars", 2000)),
+            around_line=around_val,
+            window=win_val,
+            before=raw_before,
+            after=raw_after,
+            window_explicit=window_explicit,
+            max_chars=max_c,
         )
         return {
             "format": idx.summary.detected_format,

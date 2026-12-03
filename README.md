@@ -121,7 +121,7 @@ Or running directly from a source venv:
 | Tool | Purpose |
 |---|---|
 | `tracelens_discover_sessions` | Discover local sessions across all 7 harnesses with titles & latest turn previews |
-| `tracelens_search_transcript` | Filter/search turns with `kinds`, `search`/`query`, `regex`, `tail`, **`tail_tokens`**, **`around_line`+`window`**, and `max_chars` |
+| `tracelens_search_transcript` | Filter/search turns with `kinds`, `search`/`query`, `regex`, `tail`, **`tail_tokens`**, **`around_line`+`window`**, asymmetric **`before`/`after`** (`grep -B/-A` over filtered turns), and `max_chars` |
 | `tracelens_search_all_sessions` | Search across the most recent `N` local sessions in one fast call |
 | `tracelens_export_handoff` | Generate a token-budgeted Markdown handoff packet (clean turns, touched files, artifacts) |
 | `tracelens_get_stats` | Token totals, models, top tools, latency, errors, and **`tail_usage`** per-turn `delta_in` spikes |
